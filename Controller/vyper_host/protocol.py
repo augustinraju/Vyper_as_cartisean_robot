@@ -48,10 +48,10 @@ def parse_resend(text: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def parse_position(text: str) -> tuple[float, float, float] | None:
-    """(X, Y, Z) from an M114 report, else None."""
+def parse_position(text: str) -> tuple[float, float, float, float] | None:
+    """(X, Y, Z, E) from an M114 report, else None. E is the rotary base angle (deg)."""
     match = POSITION_RE.search(text)
-    return tuple(map(float, match.group(1, 2, 3))) if match else None
+    return tuple(map(float, match.group(1, 2, 3, 4))) if match else None
 
 
 def parse_dual_x(text: str) -> tuple[float, float] | None:

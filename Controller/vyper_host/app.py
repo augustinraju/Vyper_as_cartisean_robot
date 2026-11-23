@@ -13,7 +13,8 @@ from . import commands
 from .config import POSITION_INTERVAL_MS
 from .connection import PrinterConnection, available_ports
 from .widgets import (PAD, CommandPanel, ConnectionPanel, GotoPanel, GripperPanel, HomePanel,
-                      JogPanel, LogPanel, PositionPanel, ReferencePanel, XMotorPanel)
+                      JogPanel, LogPanel, PositionPanel, ReferencePanel, RotationPanel,
+                      XMotorPanel)
 
 QUEUE_POLL_MS = 100
 
@@ -38,6 +39,8 @@ class App(tk.Tk):
         self.pos_panel = PositionPanel(self)
         self.jog_panel = JogPanel(self, self.jog)
         self.gripper_panel = GripperPanel(self, self.step_gap, self.set_gap)
+        self.rotation_panel = RotationPanel(self, self.rotate_step, self.rotate_to,
+                                            self.set_rotation_zero)
         self.goto_panel = GotoPanel(self, self.goto_position)
         self.log_panel = LogPanel(self)
         panels = [
@@ -46,6 +49,7 @@ class App(tk.Tk):
             self.jog_panel,
             XMotorPanel(self, self.jog_x_motor),
             self.gripper_panel,
+            self.rotation_panel,
             HomePanel(self, self.home_axis),
             ReferencePanel(self, self.set_zero),
             self.goto_panel,
@@ -157,6 +161,27 @@ class App(tk.Tk):
             return
         self.send_gcode(commands.set_gap(target))
 
+    def rotate_step(self, direction: int) -> None:
+        """Turn the rotary base by the selected step (-1 / +1)."""
+        panel = self.rotation_panel
+        self.send_gcode(commands.rotate(panel.step * direction, panel.feedrate))
+
+    def rotate_to(self) -> None:
+        """Turn the rotary base to the typed absolute angle."""
+        if not self._require_connection():
+            return
+        try:
+            target = self.rotation_panel.target()
+        except ValueError:
+            messagebox.showwarning("Invalid value", "Enter the angle as a number (deg).")
+            return
+        self.send_gcode(commands.rotate_to(target, self.rotation_panel.feedrate))
+
+    def set_rotation_zero(self) -> None:
+        """Declare the current base angle as 0 deg (G92 E0). No motion."""
+        if self._require_connection():
+            self.send_gcode(commands.set_rotation_zero())
+
     def home_axis(self, axis: str) -> None:
         if self._require_connection():
             self.send_gcode(commands.home(axis))
@@ -201,8 +226,10 @@ class App(tk.Tk):
                 messagebox.showerror("Connection lost",
                                      f"The serial port stopped working:\n{error}\n\n"
                                      "Check the USB cable, then connect again.")
-        elif kind == "pos":  # ("pos", x, y, z): only Y and Z, X comes from dualx
-            self.pos_panel.show_yz(*values[1:])
+        elif kind == "pos":  # ("pos", x, y, z, e): Y, Z and the base angle; X comes from dualx
+            _x, y, z, e = values
+            self.pos_panel.show_yz(y, z)
+            self.pos_panel.show_rotation(e)
         elif kind == "dualx":  # ("dualx", x1, x2)
             self.pos_panel.show_dual_x(*values)
 

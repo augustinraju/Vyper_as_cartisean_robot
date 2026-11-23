@@ -142,7 +142,9 @@
 
 // This defines the number of extruders
 // :[0, 1, 2, 3, 4, 5, 6, 7, 8]
-#define EXTRUDERS 2  // Required by DUAL_X_CARRIAGE (T0 = X1, T1 = X2). E1 driver is shared with Z2, never send E moves on T1.
+// One "extruder": E0 is the rotary base motor on the E1 driver (J27), see E0_*_PIN in pins_AC_TRI_F1_V1.h.
+// E units are degrees: G91 + G1 E90 turns the base 90 deg. The X2 motor (physical E0 driver) uses X2_*_PIN.
+#define EXTRUDERS 1
 
 // Generally expected filament diameter (1.75, 2.85, 3.0, ...). Used for Volumetric, Filament Width Sensor, etc.
 #define DEFAULT_NOMINAL_FILAMENT_DIA 1.75
@@ -408,10 +410,10 @@
  *   998 : Dummy Table that ALWAYS reads 25°C or the temperature defined below.
  *   999 : Dummy Table that ALWAYS reads 100°C or the temperature defined below.
  */
-// EXTRUDERS 2 (required by DUAL_X_CARRIAGE) needs sensors on both slots. 998 = dummy sensor (fixed 25°C).
+// 998 = dummy sensor (fixed 25°C). EXTRUDERS 1 needs a sensor on slot 0 only.
 // The gripper has no hotend: DO NOT send M104/M109 - the heater pins are still wired and there is no real temperature feedback.
 #define TEMP_SENSOR_0 998 // was 5
-#define TEMP_SENSOR_1 998
+#define TEMP_SENSOR_1 0
 #define TEMP_SENSOR_2 0
 #define TEMP_SENSOR_3 0
 #define TEMP_SENSOR_4 0
@@ -620,7 +622,7 @@
 #define USE_ZMIN_PLUG
 #define USE_XMAX_PLUG     // X_MAX_PIN = PA5 ("filament" connector): X2's switch at X max
 //#define USE_YMAX_PLUG
-#define USE_ZMAX_PLUG     // Placeholder only: required by Z2_USE_ENDSTOP _ZMAX_. Z_MAX_PIN is -1 (no Z max switch)
+//#define USE_ZMAX_PLUG   // Was a placeholder for Z2_USE_ENDSTOP; Z2 is gone (ZR runs on the Z driver via J18)
 
 // Enable pullup for all endstops to prevent a floating state
 #define ENDSTOPPULLUPS
@@ -738,14 +740,17 @@
  * Override with M92
  *                                      X, Y, Z, E0 [, E1[, E2...]]
  */
-#define DEFAULT_AXIS_STEPS_PER_UNIT   { 400, 100, 400, 405 }
+// E = rotary base in steps/degree of the plate: 200 full steps x 16 microsteps x gear ratio / 360 deg.
+// Gear ratio 8 (motor turns per plate turn) -> 8.8889 x 8 = 71.111.
+// (Old gearing 65/30 = 2.1667 gave 19.259.) Adjust live with M92 E<value>.
+#define DEFAULT_AXIS_STEPS_PER_UNIT   { 400, 100, 400, 71.111 }
 
 /**
  * Default Max Feed Rate (mm/s)
  * Override with M203
  *                                      X, Y, Z, E0 [, E1[, E2...]]
  */
-#define DEFAULT_MAX_FEEDRATE          { 40, 300, 40, 80 }
+#define DEFAULT_MAX_FEEDRATE          { 40, 300, 40, 30 }   // E: rotary base, 30 deg/s max (was 80)
 
 //#define LIMITED_MAX_FR_EDITING        // Limit edit via M203 or LCD to DEFAULT_MAX_FEEDRATE * 2
 #if ENABLED(LIMITED_MAX_FR_EDITING)
@@ -758,7 +763,7 @@
  * Override with M201
  *                                      X, Y, Z, E0 [, E1[, E2...]]
  */
-#define DEFAULT_MAX_ACCELERATION      { 50, 1000, 50, 3000 }
+#define DEFAULT_MAX_ACCELERATION      { 50, 1000, 50, 60 }  // E: rotary base, 60 deg/s^2 (was 3000)
 
 #define LIMITED_MAX_ACCEL_EDITING     // Limit edit via M201 or LCD to DEFAULT_MAX_ACCELERATION * 2
 #if ENABLED(LIMITED_MAX_ACCEL_EDITING)
@@ -799,7 +804,7 @@
   #endif
 #endif
 
-#define DEFAULT_EJERK    5.0  // May be used by Linear Advance
+#define DEFAULT_EJERK    1.0  // Rotary base: 1 deg/s instant speed change (was 5.0)
 
 /**
  * Junction Deviation Factor
@@ -1130,7 +1135,7 @@
 // @section extruder
 
 // For direct drive extruder v9 set to true, for geared extruder set to false.
-#define INVERT_E0_DIR true
+#define INVERT_E0_DIR true   // Rotary base (J27). Flip if +E turns the wrong way
 #define INVERT_E1_DIR false
 #define INVERT_E2_DIR false
 #define INVERT_E3_DIR false

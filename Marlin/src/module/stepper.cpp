@@ -497,11 +497,8 @@ void Stepper::set_directions() {
     SET_STEP_DIR(Z); // C
   #endif
 
-  #if ENABLED(X_DUAL_STEPPER_DRIVERS)
-    // E0_DIR_PIN is X2_DIR_PIN here and no extruder is driven, so never write the E0 direction:
-    // it would glitch the X2 DIR line (X_APPLY_DIR -> E dir -> X2 re-write) right before stepping.
-    count_direction.e = motor_direction(E_AXIS) ? -1 : 1;
-  #elif DISABLED(LIN_ADVANCE)
+  // E0 (rotary base) has its own DIR pin (PC1), separate from X2 (PB3), so it is written normally.
+  #if DISABLED(LIN_ADVANCE)
     #if ENABLED(MIXING_EXTRUDER)
        // Because this is valid for the whole block we don't know
        // what e-steppers will step. Likely all. Set all.

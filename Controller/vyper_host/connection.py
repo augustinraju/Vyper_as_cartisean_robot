@@ -2,7 +2,7 @@
 
 Messages posted to rx_queue (consumed by the GUI or any other host):
   * str                      -> log line
-  * ("pos", x, y, z)         -> M114 position report
+  * ("pos", x, y, z, e)      -> M114 position report (e = rotary base angle, deg)
   * ("dualx", x1, x2)        -> M114 per-motor X line
   * ("lost", ser, error_str) -> port failed (e.g. USB unplugged); threads stopped
 """

@@ -7,11 +7,13 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
 
-from .config import DEFAULT_JOG_STEP_MM, JOG_STEPS_MM
+from .config import (DEFAULT_JOG_STEP_MM, DEFAULT_ROTATE_SPEED_DEG_S, DEFAULT_ROTATE_STEP_DEG,
+                     JOG_STEPS_MM, ROTATE_SPEEDS_DEG_S, ROTATE_STEPS_DEG)
 
 PAD: dict[str, Any] = {"padx": 6, "pady": 4}
 MONO = ("Consolas", 10)
-POS_LABELS = {"X": "X mid:", "X1": "X1:", "X2": "X2:", "GAP": "Gap:", "Y": "Y:", "Z": "Z:"}
+POS_LABELS = {"X": "X mid:", "X1": "X1:", "X2": "X2:", "GAP": "Gap:", "Y": "Y:", "Z": "Z:",
+              "R": "Base (deg):"}
 
 
 class ConnectionPanel(ttk.LabelFrame):
@@ -45,7 +47,7 @@ class ConnectionPanel(ttk.LabelFrame):
 
 class PositionPanel(ttk.LabelFrame):
     def __init__(self, master):
-        super().__init__(master, text="Position Commanded (mm)")
+        super().__init__(master, text="Position Commanded (mm, base in deg)")
         self.vars = {key: tk.StringVar(value="--") for key in POS_LABELS}
         for i, (key, label) in enumerate(POS_LABELS.items()):
             ttk.Label(self, text=label).grid(row=0, column=2 * i, sticky="e", **PAD)
@@ -62,6 +64,9 @@ class PositionPanel(ttk.LabelFrame):
         self.vars["X2"].set(f"{x2:.2f}")
         self.vars["X"].set(f"{(x1 + x2) / 2:.2f}")  # midpoint of the grippers
         self.vars["GAP"].set(f"{x2 - x1:.2f}")
+
+    def show_rotation(self, angle: float) -> None:
+        self.vars["R"].set(f"{angle:.1f}")
 
     def clear(self) -> None:
         for var in self.vars.values():
@@ -95,7 +100,7 @@ class XMotorPanel(ttk.LabelFrame):
     """Jog X1 or X2 alone. Calls on_jog(motor, direction) with motor 1 or 2."""
 
     def __init__(self, master, on_jog: Callable[[int, int], None]):
-        super().__init__(master, text="Single X motor (X1 = T0, X2 = T1)")
+        super().__init__(master, text="Single X motor")
         for col, (motor, direction) in enumerate(((1, -1), (1, 1), (2, -1), (2, 1))):
             text = f"X{motor}{'+' if direction > 0 else '-'}"
             ttk.Button(self, text=text, width=6,
@@ -128,6 +133,52 @@ class GripperPanel(ttk.LabelFrame):
         return value
 
 
+class RotationPanel(ttk.LabelFrame):
+    """Rotary base (Marlin E axis, degrees).
+
+    on_step(direction): -1 / +1 by the selected step.
+    on_goto(): turn to the angle typed in the entry (read it with target()).
+    on_zero(): declare the current angle as 0.
+    """
+
+    def __init__(self, master, on_step: Callable[[int], None], on_goto: Callable[[], None],
+                 on_zero: Callable[[], None]):
+        super().__init__(master, text="Rotary base (deg, no home switch)")
+        self.step_var = tk.StringVar(value=DEFAULT_ROTATE_STEP_DEG)
+        ttk.Label(self, text="Step:").grid(row=0, column=0, sticky="e", **PAD)
+        ttk.Combobox(self, textvariable=self.step_var, width=5, state="readonly",
+                     values=list(ROTATE_STEPS_DEG)).grid(row=0, column=1, **PAD)
+        ttk.Button(self, text="Rot -", width=6, command=lambda: on_step(-1)).grid(row=0, column=2, **PAD)
+        ttk.Button(self, text="Rot +", width=6, command=lambda: on_step(1)).grid(row=0, column=3, **PAD)
+        ttk.Button(self, text="Set 0 here", command=on_zero).grid(row=0, column=4, **PAD)
+
+        ttk.Label(self, text="Angle:").grid(row=1, column=0, sticky="e", **PAD)
+        self.var = tk.StringVar()
+        entry = ttk.Entry(self, textvariable=self.var, width=8)
+        entry.grid(row=1, column=1, **PAD)
+        entry.bind("<Return>", lambda _e: on_goto())
+        ttk.Button(self, text="Go to angle", command=on_goto).grid(row=1, column=2, columnspan=2,
+                                                                   sticky="ew", **PAD)
+
+        ttk.Label(self, text="Speed (deg/s):").grid(row=2, column=0, sticky="e", **PAD)
+        self.speed_var = tk.StringVar(value=DEFAULT_ROTATE_SPEED_DEG_S)
+        ttk.Combobox(self, textvariable=self.speed_var, width=5, state="readonly",
+                     values=list(ROTATE_SPEEDS_DEG_S)).grid(row=2, column=1, **PAD)
+
+    @property
+    def step(self) -> float:
+        return float(self.step_var.get())
+
+    @property
+    def feedrate(self) -> float:
+        """Selected speed as a G-code feedrate (deg/min)."""
+        return float(self.speed_var.get()) * 60
+
+    def target(self) -> float:
+        """Typed angle in degrees (',' accepted). Raises ValueError if empty or invalid."""
+        return float(self.var.get().strip().replace(",", "."))
+
+
 class HomePanel(ttk.LabelFrame):
     def __init__(self, master, on_home: Callable[[str], None], axes=("X1", "X2", "Y", "Z")):
         super().__init__(master, text="Home axis (G28)")
@@ -138,7 +189,7 @@ class HomePanel(ttk.LabelFrame):
 
 class ReferencePanel(ttk.LabelFrame):
     def __init__(self, master, on_set_zero: Callable[[], None]):
-        super().__init__(master, text="Reference (no endstops)")
+        super().__init__(master, text="Reference")
         ttk.Button(self, text="Set zero here (G92 X0 Y0 Z0)",
                    command=on_set_zero).grid(row=0, column=0, sticky="ew", **PAD)
 

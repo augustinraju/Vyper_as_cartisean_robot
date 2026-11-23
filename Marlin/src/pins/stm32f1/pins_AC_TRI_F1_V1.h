@@ -67,7 +67,7 @@
                                                   // Active high: switch between the +5V pin and S (board pulls S low)
 #define Y_MIN_PIN                           PC5   // Y endstop connector
 #define Z_MIN_PIN                           PB2   // ZL endstop connector -> Z1 switch
-#define Z2_MIN_PIN                          PC6   // ZR endstop connector -> Z2 switch (Z_MULTI_ENDSTOPS)
+// PC6 (ZR endstop connector) is unused: both Z motors share the Z driver and home on ZL.
 #define Y_MAX_PIN                           -1
 #define Z_MAX_PIN                           -1
 
@@ -86,13 +86,11 @@
 #define Z_STEP_PIN                          PB6
 #define Z_DIR_PIN                           PB5
 
-#define E0_ENABLE_PIN                       PA15
-#define E0_STEP_PIN                         PB4
-#define E0_DIR_PIN                          PB3
-
-#define E1_ENABLE_PIN                       PC15
-#define E1_STEP_PIN                         PC0
-#define E1_DIR_PIN                          PC1
+// Physical E0 driver (PA15 / PB4 / PB3) drives X2: see X2_*_PIN in Configuration_adv.h.
+// Marlin's E0 (the only extruder) is the rotary base motor on the physical E1 driver (J27).
+#define E0_ENABLE_PIN                       PC15
+#define E0_STEP_PIN                         PC0
+#define E0_DIR_PIN                          PC1
 
 //
 // Temperature Sensors

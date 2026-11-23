@@ -571,14 +571,11 @@
   #define X_GRIPPER_HOME_GAP  181   // (mm) Distance between the X1 and X2 grippers when both are homed
   #define X_GRIPPER_MIN_GAP     2   // (mm) Closest the grippers may get in single-motor moves. MEASURE and set!
 
-  // X2 uses the E0 driver (extension-cable port); Z2 uses the E1 driver (ZR connector).
-  // Z1 pins are untouched.
-  #define X2_STEP_PIN    E0_STEP_PIN
-  #define X2_DIR_PIN     E0_DIR_PIN
-  #define X2_ENABLE_PIN  E0_ENABLE_PIN
-  #define Z2_STEP_PIN    E1_STEP_PIN
-  #define Z2_DIR_PIN     E1_DIR_PIN
-  #define Z2_ENABLE_PIN  E1_ENABLE_PIN
+  // X2 uses the physical E0 driver (extension-cable port). Written as raw pins because the
+  // E0_*_PIN names now point at the E1 driver (rotary base, J27), see pins_AC_TRI_F1_V1.h.
+  #define X2_STEP_PIN    PB4
+  #define X2_DIR_PIN     PB3
+  #define X2_ENABLE_PIN  PA15
 #endif
 
 //#define Y_DUAL_STEPPER_DRIVERS
@@ -594,26 +591,20 @@
 //
 // For Z set the number of stepper drivers
 //
-#define NUM_Z_STEPPER_DRIVERS 2   // (1-4) Z options change based on how many
+// Both Z motors share the Z driver: ZL on J17, ZR on J18 (parallel header).
+// The E1 driver (J27) now drives the rotary base. G28 Z homes on the ZL switch only;
+// the gantry can no longer self-square, so level it by hand.
+#define NUM_Z_STEPPER_DRIVERS 1   // (1-4) Z options change based on how many
 
 #if NUM_Z_STEPPER_DRIVERS > 1
-  // Z2 uses the E1 driver (ZR connector). Z1 pins are untouched.
-  #define Z2_STEP_PIN    E1_STEP_PIN
-  #define Z2_DIR_PIN     E1_DIR_PIN
-  #define Z2_ENABLE_PIN  E1_ENABLE_PIN
-
   // Enable if Z motor direction signals are the opposite of Z1
   //#define INVERT_Z2_VS_Z_DIR
   //#define INVERT_Z3_VS_Z_DIR
   //#define INVERT_Z4_VS_Z_DIR
 
-  // G28 Z homes Z1 and Z2 together, each stopping at its own switch.
-  #define Z_MULTI_ENDSTOPS
+  //#define Z_MULTI_ENDSTOPS
   #if ENABLED(Z_MULTI_ENDSTOPS)
-    // The real pin is Z2_MIN_PIN (PC6, ZR connector) in pins_AC_TRI_F1_V1.h.
-    // Marlin 2.0 still requires a plug name here; _ZMAX_ is only a placeholder (Z_MAX_PIN is -1).
     #define Z2_USE_ENDSTOP          _ZMAX_
-    #define Z2_MIN_ENDSTOP_INVERTING false // Same logic as Z1 (Z_MIN_ENDSTOP_INVERTING)
     #define Z2_ENDSTOP_ADJUSTMENT   0
     #if NUM_Z_STEPPER_DRIVERS >= 3
       #define Z3_USE_ENDSTOP        _YMAX_

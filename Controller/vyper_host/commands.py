@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from .config import FEEDRATE
+from .config import FEEDRATE, ROTATE_FEEDRATE
 
 ENABLE_ENDSTOPS = "M120"  # check endstops on every move, not only during G28
 REPORT_POSITION = "M114"
@@ -84,6 +84,32 @@ def goto(targets: Mapping[str, float], feedrate: int = FEEDRATE) -> list[str]:
         return []
     words = " ".join(f"{axis}{value:.2f}" for axis, value in targets.items())
     return ["G90", f"G1 {words} F{feedrate}", REPORT_POSITION]
+
+
+def _rotate_speed_limit(feedrate: float) -> str:
+    """M203 E<deg/s>: raise the firmware's E max feedrate so G1 F<feedrate> is not capped."""
+    return f"M203 E{feedrate / 60:g}"
+
+
+def rotate(degrees: float, feedrate: float = ROTATE_FEEDRATE) -> list[str]:
+    """Turn the rotary base by `degrees` (+/-) relative to where it is.
+
+    The base is Marlin's E axis (E0 pins on the E1 driver), in degrees of the plate.
+    feedrate is in deg/min. G91 makes E relative as well; G90 puts it back to absolute.
+    """
+    return [_rotate_speed_limit(feedrate), "G91", f"G1 E{degrees:.2f} F{feedrate:g}", "G90",
+            REPORT_POSITION]
+
+
+def rotate_to(angle: float, feedrate: float = ROTATE_FEEDRATE) -> list[str]:
+    """Turn the rotary base to an absolute angle (degrees from its zero), feedrate in deg/min."""
+    return [_rotate_speed_limit(feedrate), "G90", f"G1 E{angle:.2f} F{feedrate:g}",
+            REPORT_POSITION]
+
+
+def set_rotation_zero() -> list[str]:
+    """Declare the current base angle as 0 deg (no motion). The base has no home switch."""
+    return ["G92 E0", REPORT_POSITION]
 
 
 def set_zero() -> list[str]:
