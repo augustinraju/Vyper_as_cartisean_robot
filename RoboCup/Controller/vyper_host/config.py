@@ -15,3 +15,10 @@ DEFAULT_ROTATE_SPEED_DEG_S = "60"
 ROTATE_FEEDRATE = int(DEFAULT_ROTATE_SPEED_DEG_S) * 60  # deg/min, default for scripts
 ROTATE_STEPS_DEG = ("1", "5", "15", "45", "90", "180")
 DEFAULT_ROTATE_STEP_DEG = "15"
+
+# Motor encoders (Pico on the LCD port, firmware ENCODER_BRIDGE, RoboCup/EncoderBridge).
+# Keep False until the firmware is built with ENCODER_BRIDGE: without it M608 is an
+# unknown command. True: encoder panel, M608 auto-report, home prompt on encoder faults.
+ENCODERS_ENABLED = False
+ENCODER_REPORT_INTERVAL_S = 0.5  # M608 S: how often the firmware sends encoder positions
+ENCODER_CORRECTION = True  # M608 C: firmware steps lost steps back after each move

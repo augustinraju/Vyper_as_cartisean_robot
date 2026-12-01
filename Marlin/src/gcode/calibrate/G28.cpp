@@ -41,6 +41,10 @@
 
 #include "../../module/probe.h"
 
+#if ENABLED(ENCODER_BRIDGE)
+  #include "../../feature/encoder_bridge.h"
+#endif
+
 #if ENABLED(BLTOUCH)
   #include "../../feature/bltouch.h"
 #endif
@@ -448,6 +452,15 @@ void GcodeSuite::G28() {
     #endif
 
     sync_plan_position();
+
+    // Reference the encoders of the axes just homed (X1/X2: dual_x_set_homed in M606.cpp)
+    #if ENABLED(ENCODER_BRIDGE)
+      #if DISABLED(X_DUAL_STEPPER_DRIVERS)
+        if (doX) { encoder_bridge.homed(EB_X1); encoder_bridge.homed(EB_X2); }
+      #endif
+      if (doY) encoder_bridge.homed(EB_Y);
+      if (doZ) encoder_bridge.homed_z();
+    #endif
 
     // End in M606 S0 with the logical X at the gripper midpoint.
     TERN_(X_DUAL_STEPPER_DRIVERS, dual_x_select(0));

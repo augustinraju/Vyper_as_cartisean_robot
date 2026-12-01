@@ -795,6 +795,10 @@ private:
 
   TERN_(X_DUAL_STEPPER_DRIVERS, static void M606());
 
+  TERN_(ROTARY_BASE_HOMING, static void M607());
+
+  TERN_(ENCODER_BRIDGE, static void M608());
+
   TERN_(IS_KINEMATIC, static void M665());
 
   #if ENABLED(DELTA) || HAS_EXTRA_ENDSTOPS

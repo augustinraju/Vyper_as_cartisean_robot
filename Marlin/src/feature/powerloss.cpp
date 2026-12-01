@@ -365,7 +365,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=0*/
 
     WRITE(HEATER_0_PIN, 0);
     WRITE(HEATER_BED_PIN, 0);
-    ExtUI::onPowerLoss();
+    TERN_(EXTENSIBLE_UI, ExtUI::onPowerLoss());
     WRITE(X_ENABLE_PIN, 1);
     WRITE(Y_ENABLE_PIN, 1);
     WRITE(Z_ENABLE_PIN, 1);

@@ -10,13 +10,18 @@ from typing import Iterable
 import serial
 
 from . import commands
-from .config import POSITION_INTERVAL_MS
+from .config import (ENCODER_CORRECTION, ENCODER_REPORT_INTERVAL_S, ENCODERS_ENABLED,
+                     POSITION_INTERVAL_MS)
 from .connection import PrinterConnection, available_ports
-from .widgets import (PAD, CommandPanel, ConnectionPanel, GotoPanel, GripperPanel, HomePanel,
-                      JogPanel, LogPanel, PositionPanel, ReferencePanel, RotationPanel,
+from .protocol import ENCODER_CHANNELS
+from .widgets import (PAD, CommandPanel, ConnectionPanel, EncoderPanel, GotoPanel, GripperPanel,
+                      HomePanel, JogPanel, LogPanel, PositionPanel, ReferencePanel, RotationPanel,
                       XMotorPanel)
 
 QUEUE_POLL_MS = 100
+ENCODER_FAULT_GATHER_MS = 300  # faults arriving together (e.g. link lost) -> one prompt
+SEND_RETRY_MS = 100
+SEND_RETRIES = 50  # wait up to 5 s for the printer to become free
 
 
 class App(tk.Tk):
@@ -27,6 +32,9 @@ class App(tk.Tk):
 
         self.rx_queue: queue.Queue = queue.Queue()
         self.printer = PrinterConnection(self.rx_queue)
+        # Encoder faults not yet shown, {channel: reason}; a prompt is scheduled or open
+        self._enc_faults: dict[str, str] = {}
+        self._enc_prompt_pending = False
 
         self._build_widgets()
         self.refresh_ports()
@@ -40,12 +48,14 @@ class App(tk.Tk):
         self.jog_panel = JogPanel(self, self.jog)
         self.gripper_panel = GripperPanel(self, self.step_gap, self.set_gap)
         self.rotation_panel = RotationPanel(self, self.rotate_step, self.rotate_to,
-                                            self.set_rotation_zero)
+                                            self.set_rotation_zero, self.home_rotation)
         self.goto_panel = GotoPanel(self, self.goto_position)
         self.log_panel = LogPanel(self)
+        self.enc_panel = EncoderPanel(self, ENCODER_CHANNELS) if ENCODERS_ENABLED else None
         panels = [
             self.conn_panel,
             self.pos_panel,
+            *([self.enc_panel] if self.enc_panel else []),
             self.jog_panel,
             XMotorPanel(self, self.jog_x_motor),
             self.gripper_panel,
@@ -69,6 +79,8 @@ class App(tk.Tk):
         self.printer.disconnect()
         self.conn_panel.set_connected(False)
         self.pos_panel.clear()
+        if self.enc_panel:
+            self.enc_panel.clear()
         self.log_line(message)
 
     def toggle_connection(self) -> None:
@@ -88,7 +100,12 @@ class App(tk.Tk):
         self.log_line(f"Connected to {port} @ {self.printer.baudrate}")
         # Check endstops on every move, not only during G28 (lost on board reset,
         # so it is re-sent on each connect). Queued; goes out once the board has booted.
-        self.send_gcode(commands.ENABLE_ENDSTOPS)
+        # Encoder auto-report and correction are lost on reset too. One batch, since a
+        # second send_gcode would be refused while the first is still running.
+        startup = [commands.ENABLE_ENDSTOPS]
+        if ENCODERS_ENABLED:
+            startup += commands.encoder_setup(ENCODER_REPORT_INTERVAL_S, ENCODER_CORRECTION)
+        self.send_gcode(startup)
 
     def _require_connection(self) -> bool:
         if not self.printer.connected:
@@ -182,6 +199,11 @@ class App(tk.Tk):
         if self._require_connection():
             self.send_gcode(commands.set_rotation_zero())
 
+    def home_rotation(self) -> None:
+        """Home the rotary base on its Hall sensor (M607 H); E is then ROTARY_HOME_OFFSET."""
+        if self._require_connection():
+            self.send_gcode(commands.home_rotation())
+
     def home_axis(self, axis: str) -> None:
         if self._require_connection():
             self.send_gcode(commands.home(axis))
@@ -234,6 +256,51 @@ class App(tk.Tk):
             self.pos_panel.show_rotation(e)
         elif kind == "dualx":  # ("dualx", x1, x2)
             self.pos_panel.show_dual_x(*values)
+        elif kind == "enc":  # ("enc", {channel: (pos, error, state)})
+            if self.enc_panel:
+                self.enc_panel.show(values[0])
+        elif kind == "enc_fault":  # ("enc_fault", channel, reason); a "fault" follows
+            channel, reason = values
+            self._queue_encoder_fault(channel, reason)
+
+    # ---------- Encoder faults ----------
+    def _queue_encoder_fault(self, channel: str, reason: str) -> None:
+        """Collect faults for a moment, so several channels failing together give one prompt."""
+        self._enc_faults[channel] = reason
+        if not self._enc_prompt_pending:
+            self._enc_prompt_pending = True
+            self.after(ENCODER_FAULT_GATHER_MS, self._prompt_encoder_home)
+
+    def _prompt_encoder_home(self) -> None:
+        """Tell the user which axes lost their position and offer to home them."""
+        faults, self._enc_faults = self._enc_faults, {}
+        details = "\n".join(f"  {channel}: {reason}" for channel, reason in faults.items())
+        home_now = messagebox.askyesno(
+            "Encoder error: homing required",
+            f"The measured position no longer matches the commanded one:\n\n{details}\n\n"
+            "The rest of the running command batch was cancelled. Until these axes are "
+            "homed, moves may end up in the wrong place.\n\nHome them now?",
+        )
+        self._enc_prompt_pending = False
+        if home_now:
+            self._send_when_free(commands.home_encoder_axes(faults))
+        else:
+            self.log_line("!! Encoder axes not homed: " + ", ".join(faults))
+        if self._enc_faults:  # new faults while the dialog was open
+            self._enc_prompt_pending = True
+            self.after(ENCODER_FAULT_GATHER_MS, self._prompt_encoder_home)
+
+    def _send_when_free(self, lines: list[str], retries: int = SEND_RETRIES) -> None:
+        """Send a batch as soon as the printer is free (the cancelled batch may still be
+        draining). Gives up after `retries` tries."""
+        if not self.printer.connected:
+            return
+        if self.printer_free:
+            self.send_gcode(lines)
+        elif retries > 0:
+            self.after(SEND_RETRY_MS, self._send_when_free, lines, retries - 1)
+        else:
+            self.log_line("!! Printer stayed busy, homing not sent")
 
     def _poll_queue(self) -> None:
         while True:

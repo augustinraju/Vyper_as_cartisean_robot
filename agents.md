@@ -27,6 +27,8 @@
 - `Marlin/Configuration_adv.h`: `X_DUAL_STEPPER_DRIVERS`, `INVERT_X2_VS_X_DIR`, gripper geometry (`X_GRIPPER_HOME_GAP`, `X_GRIPPER_MIN_GAP`), X2 pin mapping (`X2_*`), single Z driver, disabled `DUAL_X_CARRIAGE` block.
 - `Marlin/src/pins/stm32f1/pins_AC_TRI_F1_V1.h`: endstop pins (X max moved to PA5), `E0_*` pins moved to the E1 driver (rotary base).
 - `Marlin/src/gcode/control/M606.cpp` (new): M606 X motor selection, X2 homing to X max, gripper soft limits. Registered in `gcode.cpp` / `gcode.h` under `X_DUAL_STEPPER_DRIVERS`.
+- `Marlin/src/gcode/control/M607.cpp` (new): rotary base homing on the KY-024 Hall sensor (`ROTARY_BASE_HOMING`, `ROTARY_HOME_*` in `Configuration_adv.h`, `ROTARY_HOME_PIN` PC6). Registered in `gcode.cpp` / `gcode.h`.
+- `Marlin/src/feature/encoder_bridge.cpp/.h` and `Marlin/src/gcode/control/M608.cpp` (new): motor encoders read by a Pico on the LCD port, lost-step correction, M608. Off unless `ENCODER_BRIDGE` is defined. Pico sketch and full description: `RoboCup/EncoderBridge/`.
 - `Marlin/src/gcode/calibrate/G28.cpp`: X homing split into X1 (min) and X2 (max).
 - `Marlin/src/gcode/geometry/G92.cpp`: G92 sets the raw position (no workspace shift) with `X_DUAL_STEPPER_DRIVERS`.
 - `Marlin/src/gcode/host/M114.cpp`: position report, extended with `X1:<mm> X2:<mm>`.
@@ -47,14 +49,15 @@
   - X2 on the physical **E0** driver (extension cable). `X2_*_PIN` are raw pins PB4 / PB3 / PA15 in `Configuration_adv.h`.
   - Both Z motors on the **Z driver**: ZL on J17, ZR on J18 (parallel header of the Z driver). `NUM_Z_STEPPER_DRIVERS 1`, no `Z_MULTI_ENDSTOPS`: Z homes on the ZL switch only and the gantry no longer self-squares (level it by hand).
   - **Rotary base motor** on J27, the physical **E1** driver. In firmware it is Marlin's only extruder: `EXTRUDERS 1`, `E0_*_PIN` = PC15 / PC0 / PC1 in `pins_AC_TRI_F1_V1.h`. E units are degrees (`G91`, `G1 E90`, `G90` turns 90°). No `T` command is needed, and E moves cannot reach X2.
-- E settings for the base: 71.111 steps per plate degree (gear ratio 8 motor turns per plate turn, 1.8° motor, 16 microsteps; adjust with `M92 E`). Not yet confirmed on the printer (the previous 65/30 gearing used 19.259, confirmed by eye), max 30 °/s, max accel 60 °/s², E jerk 1 °/s, `INVERT_E0_DIR false`. The base has no home switch: its angle is relative to the power-on position.
+- E settings for the base: 75.556 steps per plate degree (gear ratio 8.5 motor turns per plate turn, 1.8° motor, 16 microsteps; adjust with `M92 E`). Not yet confirmed on the printer (earlier gearings: ratio 8 used 71.111; 65/30 used 19.259, confirmed by eye), max 30 °/s, max accel 60 °/s², E jerk 1 °/s, `INVERT_E0_DIR false`. Until `M607 H` has run, its angle is relative to the power-on position.
+- Rotary base home: KY-024 Hall module (DO) on the **ZR endstop connector** (`ROTARY_HOME_PIN` PC6, internal pull-up). `M607` prints the sensor state and pin level; `M607 H` seeks in `ROTARY_HOME_DIR` at `ROTARY_HOME_FEEDRATE` (up to `ROTARY_HOME_MAX_TRAVEL`), backs off `ROTARY_HOME_BUMP`, re-approaches at `ROTARY_HOME_SLOW_FEEDRATE` and sets E to `ROTARY_HOME_OFFSET`. Marlin's endstop code only covers X/Y/Z, so M607 polls the pin while the E move runs and cuts it with `planner.quick_stop()`. Failures answer `Error:`. `G28` does not home the base. `ROTARY_HOME_TRIGGER_STATE LOW` is not yet verified.
 - Board is a TriGorilla V0.0.6 (stock Vyper board; pin map matches `pins_AC_TRI_F1_V1.h`) with a GD32F103 MCU, not a genuine STM32F103. The firmware is built for STM32F103RE (`ac_tri_f103re.json`, `MCU_STM32F103RE`) and runs on the GD32 as a compatible part.
 - Endstops, by real pin in `pins_AC_TRI_F1_V1.h`:
   - X1: `X_MIN_PIN` PA7 (X connector). Homes to min: `M606 S1 X1`, `G28 X`, `M606 S0`.
   - X2: `X_MAX_PIN` PA5 ("filament" connector; upstream had X max on PC6), switch physically at X max. Homes with `M606 H2` (X1 locked, ends in `M606 S0`). The board pulls PA5 low (made for an active-high runout sensor), so the switch goes between the +5V pin and S (COM to +5V, NO to S), `X_MAX_ENDSTOP_INVERTING false`. A switch to GND on this connector never registers.
   - `X_DUAL_ENDSTOPS` is off because X1 and X2 home in opposite directions. `G28` / `G28 X` (any source: LCD, host, `M1000`) homes X1 to min, then X2 to max, each with the other motor locked (`G28.cpp`, calls `home_x2_to_max()` in `M606.cpp`). An active `M606 S1 X1` / `M606 S1 X2` limits `G28 X` to that motor.
   - X min only counts while X1 is active and X max only while X2 is active (`X_MIN_TEST` / `X_MAX_TEST` in `endstops.cpp`, `Stepper::x1_active()` / `x2_active()`).
-  - Y: `Y_MIN_PIN` PC5. Z: `Z_MIN_PIN` PB2 (ZL). The ZR switch (PC6) is unused; `USE_ZMAX_PLUG` is off.
+  - Y: `Y_MIN_PIN` PC5. Z: `Z_MIN_PIN` PB2 (ZL). The ZR connector (PC6) is the rotary base home input (not an endstop); `USE_ZMAX_PLUG` is off.
   - Inverting: X min and Y min `true`, Z min and X max `false`. X1's switch is normally open to GND (verified with `M119`). Others not yet verified.
 - X1 and X2 share one X frame: X1's switch is `X_MIN_POS` (0), X2's switch is `X_MIN_POS + X_GRIPPER_HOME_GAP` (181 mm). After `G28`: X1 = 0, X2 = 181, logical X = 91.
 - Logical X (`G1 X`, M114 `X:`) is the gripper midpoint in `M606 S0`, the active gripper's position in `M606 S1 X1` / `S1 X2`, and half the gap in `M606 S2`. `dual_x_select()` (`M606.cpp`) switches the mode and re-derives the logical X from the X1/X2 counters. `G28` always ends in `M606 S0`.
@@ -69,13 +72,13 @@
    - `TEMP_SENSOR_BED` 1 -> 0.
    - Commented out: `PIDTEMP`, `PIDTEMPBED`, `PREVENT_COLD_EXTRUSION`, `EXTRUDE_MINTEMP`, `PREVENT_LENGTHY_EXTRUDE`, `EXTRUDE_MAXLENGTH`, `THERMAL_PROTECTION_HOTENDS/BED/CHAMBER`.
    - `E0_DRIVER_TYPE` commented out (E0 is the X2 driver).
-2. **Extruder count**: `EXTRUDERS` stays 1; E0 is the rotary base (pins on the E1 driver). E steps/unit 405 -> 71.111 (steps per plate degree, gear ratio 8), max feedrate 80 -> 30, max accel 3000 -> 60, `DEFAULT_EJERK` 5 -> 1, `INVERT_E0_DIR` true -> false.
+2. **Extruder count**: `EXTRUDERS` stays 1; E0 is the rotary base (pins on the E1 driver). E steps/unit 405 -> 75.556 (steps per plate degree, gear ratio 8.5), max feedrate 80 -> 30, max accel 3000 -> 60, `DEFAULT_EJERK` 5 -> 1, `INVERT_E0_DIR` true -> false.
 3. **Leveling, probe, runout and pause disabled** to get through SanityCheck:
    - `Configuration.h`: `AUTO_BED_LEVELING_BILINEAR`, `ENABLE_LEVELING_AFTER_G28`, `PREHEAT_BEFORE_LEVELING`, `Z_MIN_PROBE_PIN`, `NOZZLE_AS_PROBE`, `Z_MIN_PROBE_REPEATABILITY_TEST`, `FILAMENT_RUNOUT_SENSOR`.
    - `Configuration_adv.h`: `ADVANCED_PAUSE_FEATURE`, `BABYSTEP_ZPROBE_OFFSET`.
 4. **Endstop plugs** (`Configuration.h`): `USE_XMAX_PLUG` kept (now X2's switch on PA5); `USE_ZMAX_PLUG` off (single Z driver).
 5. **Motion tuning for X** (`Configuration.h`, X / Y / Z / E):
-   - `DEFAULT_AXIS_STEPS_PER_UNIT` `{ 80, 100, 400, 405 }` -> `{ 400, 100, 400, 71.111 }`.
+   - `DEFAULT_AXIS_STEPS_PER_UNIT` `{ 80, 100, 400, 405 }` -> `{ 400, 100, 400, 75.556 }`.
    - `DEFAULT_MAX_FEEDRATE` `{ 300, 300, 40, 80 }` -> `{ 40, 300, 40, 80 }`.
    - `DEFAULT_MAX_ACCELERATION` `{ 1500, 1000, 50, 3000 }` -> `{ 50, 1000, 50, 60 }`; `MAX_ACCEL_EDIT_VALUES` X 6000 -> 200.
    - `DEFAULT_XJERK` 5 -> 0.3; `MAX_JERK_EDIT_VALUES` X 20 -> 0.6.
@@ -83,8 +86,8 @@
 6. **Axis limits and home positions** (`Configuration.h`):
    - `X_BED_SIZE` 246 -> 180 (`Y_BED_SIZE` still 255). Not yet verified against the frame.
    - `Y_MIN_POS` 0 -> -125, `Y_MAX_POS` `Y_BED_SIZE` -> `Y_BED_SIZE+MANUAL_Y_HOME_POS` (= 130, written without parentheses).
-   - `Z_MIN_POS` 0 -> 30, `Z_MAX_POS` 265 -> 255.
-   - `MANUAL_X_HOME_POS` +0.5 -> +0.0, `MANUAL_Y_HOME_POS` -4.2 -> -125, `MANUAL_Z_HOME_POS` -4 -> +250 (`Z_HOME_DIR` is still -1, so Z reads 250 after homing).
+   - `Z_MIN_POS` 0 (unchanged), `Z_MAX_POS` 265 -> 225.
+   - `MANUAL_X_HOME_POS` +0.5 -> +0.0, `MANUAL_Y_HOME_POS` -4.2 -> -125, `MANUAL_Z_HOME_POS` -4 -> 0 (`Z_HOME_DIR` -1: Z reads 0 at the switch, travel 0..225 upward).
    - These limits are also read by the host side (`RoboCup/Translation/marlin_config.py`), so changing them changes the sim's joint limits and the translation range checks.
 7. **Host keepalive** enabled: `HOST_KEEPALIVE_FEATURE`, `DEFAULT_KEEPALIVE_INTERVAL 3` (the GUI uses `busy:` messages to extend its ack timeout).
 8. **Pins** (`pins_AC_TRI_F1_V1.h`): `X_MAX_PIN` PC6 -> PA5, `E0_*` pins -> E1 driver (PC15 / PC0 / PC1, rotary base), `E1_*` pins removed, comments for the gantry wiring.
@@ -102,10 +105,19 @@
     - `report_dual_x_positions()` (M114 `X1:` / `X2:` line), `dual_x_logical_steps()`, `x1_steps()` / `x2_steps()`.
 12. **Homing and motion** (`G28.cpp`, `M606.cpp`, `motion.cpp`, `endstops.cpp`): G28 X homes X1 to min, then X2 to max, and G28 ends in `dual_x_select(0)`; `apply_motion_limits` uses `dual_x_motion_limits()` instead of the X soft endstops; endstop tests follow the active X motor.
 13. **G92** (`G92.cpp`): with `X_DUAL_STEPPER_DRIVERS`, G92 sets the raw position (Marlin 1.0 behaviour) instead of a workspace offset, so the X1/X2 counters and soft limits are re-referenced. A G92 that changes X, Y or Z marks that axis unhomed (and, for X, clears the homed bit of each active X motor), so its soft limits are off until it is homed again.
-14. **EEPROM** (`settings.cpp`): `EEPROM_VERSION` "V82" -> "V85" (V84 for the rotary base change, V85 for the gear ratio 8 steps/degree). This is active and makes the first boot after flashing discard the stored settings and load the defaults. Code that saved the last position (X1, Y, Z, X2) to EEPROM and restored it at boot is still in `settings.cpp/.h`, `stepper.cpp/.h` (`get/set_x2_position_mm`) and `MarlinCore.cpp` (`restore_last_position()` call), but commented out (commit "removed position storing inside the board").
+14. **EEPROM** (`settings.cpp`): `EEPROM_VERSION` "V82" -> "V85" (V84 for the rotary base change, V85 for the gear ratio 8 steps/degree, V86 for gear ratio 8.5). This is active and makes the first boot after flashing discard the stored settings and load the defaults. Code that saved the last position (X1, Y, Z, X2) to EEPROM and restored it at boot is still in `settings.cpp/.h`, `stepper.cpp/.h` (`get/set_x2_position_mm`) and `MarlinCore.cpp` (`restore_last_position()` call), but commented out (commit "removed position storing inside the board").
 15. **Anycubic DGUS UI kept** (`ANYCUBIC_LCD_DGUS`): heater max limits defined as 0 when the heater is disabled, `page201_handle` behind `HAS_BED_PROBE` (empty stub otherwise), runout/mesh/temperature-fault code behind `HAS_FILAMENT_SENSOR`, `HAS_MESH`, `HAS_TEMP_HOTEND`, `HAS_TEMP_BED`. `ui_api.cpp`: `getFlowPercentage` returns 100, `setFlow_percent` is a no-op. Probe/leveling pages and the screen flow controls do not work.
 16. **Cosmetic only**: comment-encoding changes in `MarlinCore.cpp` (setup() bullet list) and `Configuration_adv.h` (`BOOT_MARLIN_LOGO_ANIMATED` comment), one blank line in `loop()`.
-17. **Repo housekeeping**: `.gitignore` adds `/framework-arduinoststm32_vyper-main`, `todo.md`, `/assembly_station` (PyBullet venv).
+17. **Rotary base homing** (`M607.cpp`, `ROTARY_BASE_HOMING` block in `Configuration_adv.h`, `ROTARY_HOME_PIN` PC6 in `pins_AC_TRI_F1_V1.h`, `case 607` in `gcode.cpp` / `gcode.h`): see Hardware Facts.
+18. **Repo housekeeping**: `.gitignore` adds `/framework-arduinoststm32_vyper-main`, `todo.md`, `/assembly_station` (PyBullet venv).
+19. **Encoder bridge** (`ENCODER_BRIDGE`, not enabled; see `RoboCup/EncoderBridge/README.md`). Enabling it means commenting out `ANYCUBIC_LCD_DGUS` (same USART3, PB10/PB11) and defining `ENCODER_BRIDGE`; defaults for its other settings are in `encoder_bridge.h`. Hooks, all behind the flag:
+    - `MarlinCore.cpp`: `init()` in setup, `idle()` reads the Pico's frames and auto-reports, `loop_task()` after `idle()` in `loop()` compares and corrects. It runs only between commands, never inside G28 / M606 H2 / M607 H.
+    - `stepper.cpp` `_set_position()` / `set_axis_position()`: `counts_reset()` shifts the encoder offsets with every step-count reset (G92, M606 mode switch, homing).
+    - Referencing: `dual_x_set_homed(motor, true)` (M606.cpp) for X1/X2, end of G28 for Y/Z, `rotary_home()` (M607.cpp) for E.
+    - `HAL/STM32/MarlinSerial.cpp` declares `MSerial<ENCODER_BRIDGE_SERIAL_PORT>` (this HAL only instantiates configured ports).
+    - Correction steps the motor's STEP/DIR pins directly with the planner empty, leaves Marlin's counts alone and restores the DIR pin. Direction mapping: X1 forward = `X_DIR` `!INVERT_X_DIR` in every M606 mode (the X1 counter follows the mirror), X2 forward = `!INVERT_X_DIR ^ INVERT_X2_VS_X_DIR`.
+    - `case 608` in `gcode.cpp` / `gcode.h`.
+20. **Builds without the Anycubic screen** (found while building with `ENCODER_BRIDGE`): `ui.param_init()` in `MarlinCore.cpp` and `ExtUI::onPowerLoss()` in `powerloss.cpp` are now behind `EXTENSIBLE_UI`. No change with the screen enabled.
 
 ## GUI (`RoboCup/Controller/printer_control_gui.py`)
 - Run from the repo root as a module: `python -m RoboCup.Controller.printer_control_gui`. Running the file directly (`python RoboCup/Controller/printer_control_gui.py`) fails with `ModuleNotFoundError: No module named 'RoboCup'` unless the repo root is on `PYTHONPATH`.
@@ -118,12 +130,13 @@
 - No command queueing: a button / typed command is only accepted while the printer is free, otherwise it is dropped with "Printer busy, command ignored" in the log (status Ready/Busy next to Connect). Every batch ends with a silent `M400`, so "free" means all its lines are acked and its moves have finished. `PrinterConnection` counts queued/in-flight lines (`busy`; M114 polls are sent with `background=True` and do not count). A "Set gap" is busy across both of its phases.
 - Axis jog: Y+/Y-, Z+/Z-, X-/X+ (both X motors, relative `G1 X` in `G91`). Step size 0.1, 1, 10 or 50 mm (default 10). There is no "Home all" button; `G28` can be typed in the command box.
 - Single X motor: X1-/X1+/X2-/X2+ send `M606 S1 X1|X2`, `G91`, `G1 X…`, `G90`, `M606 S0`. The label "X1 = T0, X2 = T1" is only a naming hint; no `T` command is sent.
-- Rotary base panel (`RotationPanel`, `commands.rotate` / `rotate_to` / `set_rotation_zero`): step 1/5/15/45/90/180°, speed 10/30/60/90/120 °/s (default 60, `ROTATE_SPEEDS_DEG_S` in `config.py`), Rot -/Rot + (`M203 E<speed>`, `G91`, `G1 E<deg> F<speed*60>`, `G90`, `M114`), "Go to angle" (`M203 E<speed>`, `G90`, `G1 E<angle>`), "Set 0 here" (`G92 E0`). The `M203 E` raises the firmware's E max feedrate (default 30 °/s) so the selected speed is not capped; it lasts until reset. The position panel shows `Base (deg)` from the M114 `E:` value (`("pos", x, y, z, e)` event).
+- Rotary base panel (`RotationPanel`, `commands.rotate` / `rotate_to` / `set_rotation_zero`): step 1/5/15/45/90/180°, speed 10/30/60/90/120 °/s (default 60, `ROTATE_SPEEDS_DEG_S` in `config.py`), Rot -/Rot + (`M203 E<speed>`, `G91`, `G1 E<deg> F<speed*60>`, `G90`, `M114`), "Go to angle" (`M203 E<speed>`, `G90`, `G1 E<angle>`), "Set 0 here" (`G92 E0`), "Home base" (`M607 H`, `M114`; `commands.home_rotation`). The `M203 E` raises the firmware's E max feedrate (default 30 °/s) so the selected speed is not capped; it lasts until reset. The position panel shows `Base (deg)` from the M114 `E:` value (`("pos", x, y, z, e)` event).
 - Gripper gap (X2 - X1, midpoint kept): both jaws move at the same time via `M606 S2`. Open/Close by the jog step: `M606 S2`, `G91`, `G1 X<step/2>`, `G90`, `M606 S0` (`commands.change_gap`). "Set gap": `M606 S2`, `G90`, `G1 X<gap/2>`, `M606 S0`, `M114` (`commands.set_gap`). Needs a firmware with `M606 S2`: older firmware answers "M606 S1 needs X1 or X2", stays in S0, and the following `G1 X` moves both jaws the same way (shifts the gripper instead of closing it). The position panel shows `Gap`.
 - Home axis: Home X1 (`M606 S1 X1`, `G28 X`, `M606 S0`), Home X2 (`M606 H2`), Home Y / Home Z (`G28 Y` / `G28 Z`).
 - Reference: "Set zero here" sends `G92 X0 Y0 Z0` after a confirmation (resets the X1/X2 counters too; the base angle is untouched).
 - Go to position: X (midpoint), Y, Z, sent as one absolute `G90` + `G1`. In `M606 S0` the firmware's logical X is the midpoint, so this keeps the X1/X2 gap.
 - Position panel: `X mid` = `(X1 + X2) / 2`, `X1`, `X2`, `Y`, `Z` ("Position Commanded (mm)"). The reader thread drops the M114 `Count …` line and hides the `ok` replies of the silent polls.
+- Encoders (`ENCODERS_ENABLED` in `config.py`, default `False`; needs firmware with `ENCODER_BRIDGE`): sends `M608 S0.5 C1` together with `M120` on connect and shows the "Position Measured" panel (position, error, state per channel, `("enc", readings)` event). An `Encoder fault` line is a fault (rest of the batch dropped) and posts `("enc_fault", channel, reason)`. Faults arriving within 300 ms are combined into one dialog that offers to home the affected axes (`commands.home_encoder_axes`: Z1/Z2 -> `G28 Z`, E -> `M607 H`). The homing batch is sent once the printer is free (retries for 5 s).
 
 ## Simulation (`RoboCup/Simulation/`)
 - Run with the `assembly_station` venv (pybullet, pybullet_planning, xacro), from `RoboCup/Simulation/`: `../../assembly_station/bin/python simulation_gui.py`.
@@ -136,9 +149,9 @@
 
 ## Sim <-> printer translation (`RoboCup/Translation/`)
 - `marlin_config.py`: `numeric_defines(*names)` reads active `#define`s from `Marlin/Configuration.h` and `Configuration_adv.h` and evaluates simple arithmetic on other defines. `#if` is not evaluated; the first definition of a name wins.
-- `sim_to_printer.py`: coordinate transforms only (no pybullet, no serial). Per axis `AxisMap`: `printer_mm = sign * 1000 * sim_m + offset_mm`, checked against the firmware limits read at import (X 0..181 per jaw, gap >= `X_GRIPPER_MIN_GAP` 2, Y -125..130, Z 30..255).
+- `sim_to_printer.py`: coordinate transforms only (no pybullet, no serial). Per axis `AxisMap`: `printer_mm = sign * 1000 * sim_m + offset_mm`, checked against the firmware limits read at import (X 0..181 per jaw, gap >= `X_GRIPPER_MIN_GAP` 2, Y -125..130, Z 0..225).
   - `SimToPrinter.conf_to_printer((x, y, z), gap)` / `joints_to_printer(x1, x2, y, z)` / `path_to_printer(path, gap)` -> `PrinterPose(x, y, z, gap)` (x = jaw midpoint, `.x1`/`.x2`, `.axes()` for `commands.goto`). Reverse: `printer_to_joints`, `printer_to_conf`. `check_pose` validates a printer-side pose. `DEFAULT` is the shared instance.
-  - Default offsets are uncalibrated guesses: sim X 0 = midpoint of the X switches (90.5 mm), sim Y 0 = middle of the Y range (2.5 mm), sim Z 0 = `Z_MIN_POS` (30 mm), all signs +1. Calibrate on the machine (see the `CALIBRATE` comments). The comment "(127.5 mm)" at `Y_MAP` is stale; the code gives 2.5.
+  - Default offsets are uncalibrated guesses: sim X 0 = midpoint of the X switches (90.5 mm), sim Y 0 = middle of the Y range (2.5 mm), sim Z 0 = `Z_MIN_POS` (0 mm), all signs +1. Calibrate on the machine (see the `CALIBRATE` comments). The comment "(127.5 mm)" at `Y_MAP` is stale; the code gives 2.5.
 - `pose_to_gcode.py`: `poses_to_gcode(poses, current=...)` -> list of lines. Moves in `M606 S0` (`G1 X` = midpoint), gap changes in `M606 S2` (`G1 X` = gap/2). A waypoint that changes both gap and position changes the gap first, at the previous position, and the new gap is range-checked there. Raises `ValueError` before any line is produced. Ends with `M400` and `M114`. `sim_path_to_gcode(path, gap_m)` converts a planner path directly.
 - `waypoint_sender.py`: `WaypointSender(link, rx_queue)` on top of `PrinterConnection`. `run(poses)` sends `M120`, reads the pose, dry-runs all waypoints, then sends one waypoint at a time and compares the M114 report (X1, X2, Y, Z) with the target (`tol_mm` 0.05, `timeout_s` 120). Raises `WaypointError` on a fault, a position mismatch (e.g. soft-limit clamp), a missing report, a timeout or a lost connection. `run_sim_path(path, gap_m, goal_gap_m)`, `read_pose()`, `home()` (G28). It consumes the connection's `rx_queue`, so do not run it next to the GUI on the same connection.
 - `sim_link.py`: local UDP link, one JSON object per datagram, standard library only. Bridge listens on 127.0.0.1:47811, sim on 47812. sim -> bridge: `goal` (`joints` [x1, x2, y, z]) and `path` (`waypoints`, `gap`, optional `goal_gap`). bridge -> sim: `sync` (`joints`, `reason`).
@@ -154,12 +167,14 @@
 
 ## Open Items
 - Measure and set `X_GRIPPER_MIN_GAP` and confirm `X_GRIPPER_HOME_GAP` (181 mm).
-- Verify the Y (-125..130) and Z (30..255) ranges, `X_BED_SIZE` 180, and X steps/mm 400 against the frame.
-- Check `MANUAL_Z_HOME_POS` +250 against `Z_HOME_DIR` -1 and `Z_MIN_POS` 30 on the machine.
+- Verify the Y (-125..130) and Z (0..225) ranges, `X_BED_SIZE` 180, and X steps/mm 400 against the frame.
+- Check the 225 mm Z travel (`Z_MAX_POS`) on the machine.
 - Verify the Y and Z endstop logic with `M119`.
-- Rotary base: under load it moves in a jerky "step, stop, step" rhythm (it jumps between half-step positions; unloaded it runs smoothly). The 32 mm NEMA17 is too weak for the load: reduce friction (plate bearing, gear mesh), use a higher gear ratio or a longer motor. More J27 current made it worse. Also open: its direction, and whether it gets a home switch.
+- Rotary base: under load it moves in a jerky "step, stop, step" rhythm (it jumps between half-step positions; unloaded it runs smoothly). The 32 mm NEMA17 is too weak for the load: reduce friction (plate bearing, gear mesh), use a higher gear ratio or a longer motor. More J27 current made it worse. Also open: its direction.
+- Rotary home sensor: check the ZR header pinout before wiring, confirm `ROTARY_HOME_TRIGGER_STATE` with `M607` (magnet away / at the sensor), then set `ROTARY_HOME_DIR`, `ROTARY_HOME_BUMP` and `ROTARY_HOME_OFFSET` on the machine.
 - Check whether the page-stepping path needs the X1/X2 counter updates.
 - Decide on a release build for flashing.
 - Calibrate the `sim_to_printer.py` offsets and signs (X, Y, Z) on the machine.
+- Encoder bridge: untested on hardware. Find PB10/PB11 on the LCD connector, set each channel's `dir` on the Pico (`M608 R`), then tune `ENCODER_BRIDGE_TOLERANCE` / `CORRECT_MAX`. The STM32 core's serial RX buffer is 64 bytes (about half a frame), so frames are dropped whenever the main loop stalls for more than about 5 ms. Only a high drop rate matters; raise `SERIAL_RX_BUFFER_SIZE` in `platformio.ini` if it happens.
 - `printer_control_gui.py` cannot be run as a plain script (absolute `RoboCup.` import); its docstring still says `python printer_control_gui.py`.
 - `RoboCup/Planner/path_planner.py` is empty.

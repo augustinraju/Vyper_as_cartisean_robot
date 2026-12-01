@@ -56,6 +56,11 @@
   DECLARE_SERIAL_PORT_EXP(LCD_SERIAL_PORT)
 #endif
 
+#if ENABLED(ENCODER_BRIDGE)   // Pico with the motor encoders, on the LCD connector
+  #include "../../feature/encoder_bridge.h"
+  DECLARE_SERIAL_PORT_EXP(ENCODER_BRIDGE_SERIAL_PORT)
+#endif
+
 void MarlinSerial::begin(unsigned long baud, uint8_t config) {
   HardwareSerial::begin(baud, config);
   // Replace the IRQ callback with the one we have defined

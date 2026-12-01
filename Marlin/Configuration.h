@@ -741,9 +741,9 @@
  *                                      X, Y, Z, E0 [, E1[, E2...]]
  */
 // E = rotary base in steps/degree of the plate: 200 full steps x 16 microsteps x gear ratio / 360 deg.
-// Gear ratio 8 (motor turns per plate turn) -> 8.8889 x 8 = 71.111.
-// (Old gearing 65/30 = 2.1667 gave 19.259.) Adjust live with M92 E<value>.
-#define DEFAULT_AXIS_STEPS_PER_UNIT   { 400, 100, 400, 71.111 }
+// Gear ratio 8.5 (motor turns per plate turn) -> 8.8889 x 8.5 = 75.556.
+// (Earlier: ratio 8 gave 71.111, 65/30 = 2.1667 gave 19.259.) Adjust live with M92 E<value>.
+#define DEFAULT_AXIS_STEPS_PER_UNIT   { 400, 100, 400, 75.556 }
 
 /**
  * Default Max Feed Rate (mm/s)
@@ -1170,10 +1170,10 @@
 // Travel limits (mm) after homing, corresponding to endstop positions.
 #define X_MIN_POS 0
 #define Y_MIN_POS -125
-#define Z_MIN_POS 30
+#define Z_MIN_POS 0             // = MANUAL_Z_HOME_POS (switch position)
 #define X_MAX_POS X_BED_SIZE
 #define Y_MAX_POS Y_BED_SIZE+MANUAL_Y_HOME_POS
-#define Z_MAX_POS 255
+#define Z_MAX_POS 225           // 225 mm travel up from the switch
 
 /**
  * Software Endstops
@@ -1495,7 +1495,7 @@
 // For DELTA this is the top-center of the Cartesian print volume.
 #define MANUAL_X_HOME_POS +0.0
 #define MANUAL_Y_HOME_POS -125
-#define MANUAL_Z_HOME_POS +250
+#define MANUAL_Z_HOME_POS 0     // Z switch (Z_HOME_DIR -1) reads 0
 
 // Use "Z Safe Homing" to avoid homing with a Z probe outside the bed area.
 //

@@ -146,6 +146,10 @@
   #include "feature/encoder_i2c.h"
 #endif
 
+#if ENABLED(ENCODER_BRIDGE)
+  #include "feature/encoder_bridge.h"
+#endif
+
 #if HAS_TRINAMIC_CONFIG && DISABLED(PSU_DEFAULT_OFF)
   #include "feature/tmc_util.h"
 #endif
@@ -786,6 +790,9 @@ void idle(TERN_(ADVANCED_PAUSE_FEATURE, bool no_stepper_sleep/*=false*/)) {
   }
   #endif
 
+  // Read the motor encoders (Pico on the LCD port)
+  TERN_(ENCODER_BRIDGE, encoder_bridge.idle());
+
   // Auto-report Temperatures / SD Status
   #if HAS_AUTO_REPORTING
     if (!gcode.autoreport_paused) {
@@ -1139,7 +1146,9 @@ void setup() {
 
   SETUP_RUN(settings.first_load());   // Load data from EEPROM if available (or use defaults)
                                       // This also updates variables in the planner, elsewhere
-  SETUP_RUN(ui.param_init());
+  #if ENABLED(EXTENSIBLE_UI)          // Anycubic DGUS screen (defined in lcd/extui/ui_api.cpp)
+    SETUP_RUN(ui.param_init());
+  #endif
 
   #if HAS_ETHERNET
     SETUP_RUN(ethernet.init());
@@ -1245,6 +1254,10 @@ void setup() {
 
   #if ENABLED(I2C_POSITION_ENCODERS)
     SETUP_RUN(I2CPEM.init());
+  #endif
+
+  #if ENABLED(ENCODER_BRIDGE)
+    SETUP_RUN(encoder_bridge.init());
   #endif
 
   #if ENABLED(EXPERIMENTAL_I2CBUS) && I2C_SLAVE_ADDRESS > 0
@@ -1370,6 +1383,8 @@ void loop() {
   do {
     idle();
 
+    // Between commands only: never inside G28, M606 H2 or another command's moves
+    TERN_(ENCODER_BRIDGE, encoder_bridge.loop_task());
 
     #if ENABLED(SDSUPPORT)
       if (card.flag.abort_sd_printing) abortSDPrinting();

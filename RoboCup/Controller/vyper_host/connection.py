@@ -7,6 +7,9 @@ Messages posted to rx_queue (consumed by the GUI or any other host):
   * ("lost", ser, error_str) -> port failed (e.g. USB unplugged); threads stopped
   * ("fault", text)          -> endstop hit / firmware error (protocol.is_fault); every
                                 line queued before it and not yet sent is dropped
+  * ("enc", readings)        -> encoder report (M608), {channel: (pos, error, state)}
+  * ("enc_fault", ch, why)   -> an encoder lost track or the motor lost steps; that axis
+                                must be homed. Followed by ("fault", text).
 """
 
 from __future__ import annotations
@@ -330,6 +333,13 @@ class PrinterConnection:
             return
         if protocol.is_step_count(text):
             return  # sent on every poll: keep it out of the log
+        encoders = protocol.parse_encoders(text)
+        if encoders:
+            self.rx_queue.put(("enc", encoders))  # auto-report: keep it out of the log
+            return
+        enc_fault = protocol.parse_encoder_fault(text)
+        if enc_fault:
+            self.rx_queue.put(("enc_fault", *enc_fault))  # also a fault, handled below
         if protocol.is_ok(text):
             self._ack.set()  # the writer logs "<< ok" for non-silent commands
             return

@@ -578,6 +578,22 @@
   #define X2_ENABLE_PIN  PA15
 #endif
 
+// Rotary base home sensor (M607.cpp): KY-024 Hall module, DO on the ZR endstop connector
+// (ROTARY_HOME_PIN = PC6 in pins_AC_TRI_F1_V1.h). Units are plate degrees (E axis).
+// M607 reports the raw sensor state; M607 H homes the base and sets E to ROTARY_HOME_OFFSET.
+#define ROTARY_BASE_HOMING
+#if ENABLED(ROTARY_BASE_HOMING)
+  #define ROTARY_HOME_TRIGGER_STATE LOW  // Pin level while the magnet is at the sensor. CHECK with M607!
+                                         // LOW keeps an unplugged sensor (pulled up) from reading as a hit.
+  #define ROTARY_HOME_PULLUP             // Internal pull-up on the input
+  #define ROTARY_HOME_DIR             1  // Seek direction: 1 = +E, -1 = -E
+  #define ROTARY_HOME_FEEDRATE       10  // (°/s) Seek speed
+  #define ROTARY_HOME_SLOW_FEEDRATE   2  // (°/s) Final approach speed
+  #define ROTARY_HOME_BUMP           10  // (°) Back-off before the slow approach; must clear the sensor
+  #define ROTARY_HOME_MAX_TRAVEL    370  // (°) Give up after this much rotation without a hit
+  #define ROTARY_HOME_OFFSET          0  // (°) E position set at the sensor
+#endif
+
 //#define Y_DUAL_STEPPER_DRIVERS
 #if ENABLED(Y_DUAL_STEPPER_DRIVERS)
   //#define INVERT_Y2_VS_Y_DIR   // Enable if Y2 direction signal is opposite to Y

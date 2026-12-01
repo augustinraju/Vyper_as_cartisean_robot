@@ -67,7 +67,9 @@
                                                   // Active high: switch between the +5V pin and S (board pulls S low)
 #define Y_MIN_PIN                           PC5   // Y endstop connector
 #define Z_MIN_PIN                           PB2   // ZL endstop connector -> Z1 switch
-// PC6 (ZR endstop connector) is unused: both Z motors share the Z driver and home on ZL.
+// Both Z motors share the Z driver and home on ZL. The ZR endstop connector (PC6) is
+// repurposed as the rotary base home input (KY-024 Hall module DO, see M607.cpp).
+#define ROTARY_HOME_PIN                     PC6
 #define Y_MAX_PIN                           -1
 #define Z_MAX_PIN                           -1
 

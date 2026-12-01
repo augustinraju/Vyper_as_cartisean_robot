@@ -26,6 +26,10 @@
 #include "../../module/motion.h"
 #include "../../module/endstops.h"
 
+#if ENABLED(ENCODER_BRIDGE)
+  #include "../../feature/encoder_bridge.h"
+#endif
+
 // Defined in motion.cpp (not declared in motion.h)
 uint8_t do_homing_move(const AxisEnum axis, const float distance, const feedRate_t fr_mm_s, const bool final_approach);
 
@@ -51,6 +55,10 @@ static uint8_t dual_x_homed_bits = 0;   // bit 0: X1 homed, bit 1: X2 homed
 void dual_x_set_homed(const uint8_t motor, const bool homed) {
   const uint8_t bit = _BV(motor - 1);
   if (homed) dual_x_homed_bits |= bit; else dual_x_homed_bits &= ~bit;
+  // Homed at its switch: reference that motor's encoder there
+  #if ENABLED(ENCODER_BRIDGE)
+    if (homed) encoder_bridge.homed(motor == 1 ? EB_X1 : EB_X2);
+  #endif
 }
 
 // Called from DISABLE_AXIS_X (M18/M84, stepper timeout, kill): the grippers can be moved by hand

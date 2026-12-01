@@ -73,6 +73,42 @@ class PositionPanel(ttk.LabelFrame):
             var.set("--")
 
 
+class EncoderPanel(ttk.LabelFrame):
+    """Measured motor positions (encoders, M608): position, error vs. commanded, state.
+
+    The error is only meaningful while the axis stands still. State HOME means the
+    channel has no reference: home that axis.
+    """
+
+    ROWS = ("Pos:", "Error:", "State:")
+
+    def __init__(self, master, channels):
+        super().__init__(master, text="Position Measured (encoders, mm, base in deg)")
+        self.vars = {ch: [tk.StringVar(value="--") for _ in self.ROWS] for ch in channels}
+        for row, label in enumerate(self.ROWS, start=1):
+            ttk.Label(self, text=label).grid(row=row, column=0, sticky="e", **PAD)
+        for col, ch in enumerate(channels, start=1):
+            ttk.Label(self, text=ch).grid(row=0, column=col, **PAD)
+            for row, var in enumerate(self.vars[ch], start=1):
+                ttk.Label(self, textvariable=var, width=8, font=MONO).grid(
+                    row=row, column=col, sticky="w", **PAD)
+
+    def show(self, readings) -> None:
+        """readings: {channel: (position | None, error | None, state)} (protocol.parse_encoders)."""
+        for ch, (pos, err, state) in readings.items():
+            if ch not in self.vars:
+                continue
+            pos_var, err_var, state_var = self.vars[ch]
+            pos_var.set("--" if pos is None else f"{pos:.2f}")
+            err_var.set("--" if err is None else f"{err:+.3f}")
+            state_var.set(state)
+
+    def clear(self) -> None:
+        for row in self.vars.values():
+            for var in row:
+                var.set("--")
+
+
 class JogPanel(ttk.LabelFrame):
     """Y/X/Z jog buttons plus the step size (also used by XMotorPanel)."""
 
@@ -139,11 +175,12 @@ class RotationPanel(ttk.LabelFrame):
     on_step(direction): -1 / +1 by the selected step.
     on_goto(): turn to the angle typed in the entry (read it with target()).
     on_zero(): declare the current angle as 0.
+    on_home(): home the base on its Hall sensor (M607 H).
     """
 
     def __init__(self, master, on_step: Callable[[int], None], on_goto: Callable[[], None],
-                 on_zero: Callable[[], None]):
-        super().__init__(master, text="Rotary base (deg, no home switch)")
+                 on_zero: Callable[[], None], on_home: Callable[[], None]):
+        super().__init__(master, text="Rotary base (deg)")
         self.step_var = tk.StringVar(value=DEFAULT_ROTATE_STEP_DEG)
         ttk.Label(self, text="Step:").grid(row=0, column=0, sticky="e", **PAD)
         ttk.Combobox(self, textvariable=self.step_var, width=5, state="readonly",
@@ -159,6 +196,7 @@ class RotationPanel(ttk.LabelFrame):
         entry.bind("<Return>", lambda _e: on_goto())
         ttk.Button(self, text="Go to angle", command=on_goto).grid(row=1, column=2, columnspan=2,
                                                                    sticky="ew", **PAD)
+        ttk.Button(self, text="Home base", command=on_home).grid(row=1, column=4, **PAD)
 
         ttk.Label(self, text="Speed (deg/s):").grid(row=2, column=0, sticky="e", **PAD)
         self.speed_var = tk.StringVar(value=DEFAULT_ROTATE_SPEED_DEG_S)

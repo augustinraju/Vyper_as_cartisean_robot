@@ -108,8 +108,35 @@ def rotate_to(angle: float, feedrate: float = ROTATE_FEEDRATE) -> list[str]:
 
 
 def set_rotation_zero() -> list[str]:
-    """Declare the current base angle as 0 deg (no motion). The base has no home switch."""
+    """Declare the current base angle as 0 deg (no motion)."""
     return ["G92 E0", REPORT_POSITION]
+
+
+def home_rotation() -> list[str]:
+    """Home the rotary base on its Hall sensor (M607 H). A failure answers "Error:" (a fault)."""
+    return ["M607 H", REPORT_POSITION]
+
+
+def encoder_setup(interval_s: float, correct: bool) -> list[str]:
+    """Encoder auto-report every interval_s seconds and lost-step correction on/off (M608)."""
+    return [f"M608 S{interval_s:g} C{int(correct)}"]
+
+
+# Homing that re-references each encoder channel (firmware feature/encoder_bridge)
+_ENCODER_HOME_AXIS = {"X1": "X1", "X2": "X2", "Y": "Y", "Z1": "Z", "Z2": "Z", "E": "E"}
+
+
+def home_encoder_axes(channels) -> list[str]:
+    """Home the axes of the given encoder channels (Z1/Z2 -> Z, E -> rotary base), each once."""
+    axes = []
+    for channel in channels:
+        axis = _ENCODER_HOME_AXIS[channel]
+        if axis not in axes:
+            axes.append(axis)
+    lines = []
+    for axis in axes:
+        lines += home_rotation() if axis == "E" else home(axis)
+    return lines
 
 
 def set_zero() -> list[str]:

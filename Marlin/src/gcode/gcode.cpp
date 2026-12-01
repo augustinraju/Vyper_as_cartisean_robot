@@ -792,6 +792,14 @@ void GcodeSuite::process_parsed_command(const bool no_ok/*=false*/) {
         case 606: M606(); break;                                  // M606: Select X motor(s) to move
       #endif
 
+      #if ENABLED(ROTARY_BASE_HOMING)
+        case 607: M607(); break;                                  // M607: Rotary base home sensor / homing
+      #endif
+
+      #if ENABLED(ENCODER_BRIDGE)
+        case 608: M608(); break;                                  // M608: Motor encoders (report, auto-report, correction)
+      #endif
+
       #if ENABLED(DELTA)
         case 665: M665(); break;                                  // M665: Set delta configurations
       #endif

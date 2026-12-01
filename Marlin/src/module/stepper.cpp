@@ -97,6 +97,10 @@ Stepper stepper; // Singleton
 #include "../MarlinCore.h"
 #include "../HAL/shared/Delay.h"
 
+#if ENABLED(ENCODER_BRIDGE)
+  #include "../feature/encoder_bridge.h"
+#endif
+
 #if ENABLED(INTEGRATED_BABYSTEPPING)
   #include "../feature/babystep.h"
 #endif
@@ -2633,6 +2637,11 @@ void Stepper::_set_position(const int32_t &a, const int32_t &b, const int32_t &c
   #if ENABLED(X_DUAL_STEPPER_DRIVERS)
     const int32_t old_x = count_position.x;
   #endif
+  #if ENABLED(ENCODER_BRIDGE)
+    // The encoder offsets follow the new step numbers (G92, M606 mode switch, homing)
+    EncoderBridge::counts_t eb_before;
+    EncoderBridge::step_counts(eb_before);
+  #endif
   #if CORE_IS_XY
     // corexy positioning
     // these equations follow the form of the dA and dB equations on https://www.corexy.com/theory.html
@@ -2660,6 +2669,7 @@ void Stepper::_set_position(const int32_t &a, const int32_t &b, const int32_t &c
       if (x2_active()) count_position_x2 += dx;
     }
   #endif
+  TERN_(ENCODER_BRIDGE, EncoderBridge::counts_reset(eb_before));
 }
 
 /**
@@ -2698,6 +2708,11 @@ void Stepper::set_axis_position(const AxisEnum a, const int32_t &v) {
     const bool was_enabled = suspend();
   #endif
 
+  #if ENABLED(ENCODER_BRIDGE)
+    EncoderBridge::counts_t eb_before;
+    EncoderBridge::step_counts(eb_before);
+  #endif
+
   #if ENABLED(X_DUAL_STEPPER_DRIVERS)
     if (a == X_AXIS && !dual_x_hold_counts) {
       const int32_t dx = v - count_position.x;   // Same rule as _set_position
@@ -2706,6 +2721,8 @@ void Stepper::set_axis_position(const AxisEnum a, const int32_t &v) {
     }
   #endif
   count_position[a] = v;
+
+  TERN_(ENCODER_BRIDGE, EncoderBridge::counts_reset(eb_before));
 
   #ifdef __AVR__
     // Reenable Stepper ISR

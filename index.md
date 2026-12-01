@@ -16,6 +16,7 @@ Consult this file before any read or edit in this repository. It maps the projec
 - `Marlin/Configuration_adv.h`: `X_DUAL_STEPPER_DRIVERS`, `INVERT_X2_VS_X_DIR`, gripper geometry (`X_GRIPPER_HOME_GAP`, `X_GRIPPER_MIN_GAP`), `X2_*` / `Z2_*` pin mapping, Z multi-endstops.
 - `Marlin/src/pins/stm32f1/pins_AC_TRI_F1_V1.h`: board pin map (endstop pins, `Z2_MIN_PIN`).
 - `Marlin/src/gcode/control/M606.cpp`: X motor selection, X2 homing, gripper modes.
+- `Marlin/src/gcode/control/M607.cpp`: rotary base home sensor (KY-024 on PC6): `M607` state, `M607 H` homing.
 - `Marlin/src/gcode/calibrate/G28.cpp`: homing (X1 to min, then X2 to max).
 - `Marlin/src/gcode/geometry/G92.cpp`: G92 with dual X behaviour.
 - `Marlin/src/gcode/host/M114.cpp`: position report (`X1:` / `X2:`).
